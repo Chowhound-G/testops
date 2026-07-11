@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 import test from "node:test";
 
 test("keeps the TestOps dashboard, database, and CI ingestion workflow wired", async () => {
-  const [page, layout, runtime, migration, bugMigration, ingestion, bugApi, projectApi, guide, docsPage] = await Promise.all([
+  const [page, layout, runtime, migration, bugMigration, ingestion, bugApi, projectApi, guide, docsPage, license, readme] = await Promise.all([
     readFile(new URL("../app/page.tsx", import.meta.url), "utf8"),
     readFile(new URL("../app/layout.tsx", import.meta.url), "utf8"),
     readFile(new URL("../db/runtime.ts", import.meta.url), "utf8"),
@@ -14,6 +14,8 @@ test("keeps the TestOps dashboard, database, and CI ingestion workflow wired", a
     readFile(new URL("../app/api/projects/[id]/route.ts", import.meta.url), "utf8"),
     readFile(new URL("../docs/github-actions.md", import.meta.url), "utf8"),
     readFile(new URL("../app/docs/page.tsx", import.meta.url), "utf8"),
+    readFile(new URL("../LICENSE", import.meta.url), "utf8"),
+    readFile(new URL("../README.md", import.meta.url), "utf8"),
   ]);
 
   assert.match(layout, /TestOps — Automated testing workspace/);
@@ -41,5 +43,10 @@ test("keeps the TestOps dashboard, database, and CI ingestion workflow wired", a
   assert.match(docsPage, /Use TestOps with Playwright/);
   assert.match(docsPage, /Connect GitHub Actions/);
   assert.match(docsPage, /Troubleshooting/);
+  assert.match(page, /Create a project/);
+  assert.match(page, /Quality alerts/);
+  assert.match(page, /Download full run report/);
+  assert.match(license, /MIT License/);
+  assert.match(readme, /License: MIT/);
   assert.doesNotMatch(page, /codex-preview|Your site is taking shape/);
 });
