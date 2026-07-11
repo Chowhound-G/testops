@@ -10,6 +10,7 @@
   [![TypeScript](https://img.shields.io/badge/TypeScript-5-3178C6?logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
   [![Playwright](https://img.shields.io/badge/Playwright-JSON%20reports-2EAD33?logo=playwright&logoColor=white)](https://playwright.dev/)
   [![SQLite](https://img.shields.io/badge/SQLite-better--sqlite3-003B57?logo=sqlite&logoColor=white)](https://github.com/WiseLibs/better-sqlite3)
+  [![License: MIT](https://img.shields.io/badge/License-MIT-C8F04B.svg)](./LICENSE)
 </div>
 
 ## Overview
@@ -27,9 +28,12 @@ The application is a self-hostable Next.js service backed by a local SQLite data
 - **Failure investigation** — inspect assertion messages, file paths, source runs, and result counts.
 - **Flaky-test detection** — identify tests that fail before passing on retry.
 - **Bug management** — create bugs from failures, set priority, move status, and link back to the source run.
+- **Quality alerts** — surface failed runs, flaky tests, and unresolved bugs from the notification center.
+- **Run exports** — download a complete JSON snapshot of any run and all captured failure details.
 - **Durable storage** — SQLite-backed projects, runs, failures, flaky tests, and bugs.
 - **Device fallback** — manual imports fall back to browser storage if the database is unavailable.
 - **Built-in documentation** — visit `/docs` for setup, CI, API, and troubleshooting guidance.
+- **Open-source licensing** — use and extend TestOps under the permissive MIT License.
 
 ## Application Views
 
@@ -88,7 +92,7 @@ npm install
 npm run dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000).
+Open [http://localhost:3000/testops](http://localhost:3000/testops).
 
 The first API request initializes the SQLite database (at `./data/testops.db` by default) and seeds the default `Wenxuan Web` workspace.
 
@@ -97,14 +101,14 @@ The first API request initializes the SQLite database (at `./data/testops.db` by
 The repository ships with a multi-stage `Dockerfile` and a `docker-compose.yml`.
 
 ```bash
-# 1. Configure the ingestion token (optional; defaults to the local dev token)
+# 1. Configure the required ingestion token
 cp .env.example .env
 
 # 2. Build and start
 docker compose up -d --build
 ```
 
-The service listens on `http://localhost:3000`. The SQLite database is persisted to `./data/testops.db` via the mounted volume, so data survives container rebuilds.
+The service listens at `http://localhost:3000/testops`. The SQLite database is persisted to `./data/testops.db` via the mounted volume, so data survives container rebuilds.
 
 ## Configure Playwright
 
@@ -162,7 +166,7 @@ Local development accepts `testops-local-token`. Production deployments must def
 
 | Variable | Default | Description |
 | --- | --- | --- |
-| `TESTOPS_INGEST_TOKEN` | `testops-local-token` (dev) | Bearer token required by the CI ingestion endpoint |
+| `TESTOPS_INGEST_TOKEN` | `testops-local-token` on localhost only | Bearer token required by the CI ingestion endpoint; required for Docker and production |
 | `DATABASE_PATH` | `./data/testops.db` | SQLite database file path (set to `/data/testops.db` in Docker) |
 
 Create `.env.local` when you need to override runtime configuration:
@@ -237,9 +241,8 @@ Planned improvements:
 
 ## Documentation
 
-Run the app and visit [http://localhost:3000/docs](http://localhost:3000/docs), or read [the GitHub Actions guide](./docs/github-actions.md).
+Run the app and visit [http://localhost:3000/testops/docs](http://localhost:3000/testops/docs), or read [the GitHub Actions guide](./docs/github-actions.md).
 
 ## License
 
-No license has been selected yet. Add a license before redistributing the project.
-
+TestOps is open-source software licensed under the [MIT License](./LICENSE). You may use, copy, modify, merge, publish, and distribute it subject to the license terms.

@@ -70,12 +70,15 @@ export default function Home() {
   const [workspaceMenuOpen, setWorkspaceMenuOpen] = useState(false);
   const [integrationOpen, setIntegrationOpen] = useState(true);
   const [copied, setCopied] = useState(false);
+  const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [syncState, setSyncState] = useState<"loading" | "connected" | "local">("loading");
   const [period, setPeriod] = useState("7 days");
   const [query, setQuery] = useState("");
   const [runData, setRunData] = useState<TestRun[]>(sampleRuns);
   const [bugs, setBugs] = useState<BugRecord[]>([]);
   const [selectedRun, setSelectedRun] = useState<TestRun | null>(null);
+  const [projectModalOpen, setProjectModalOpen] = useState(false);
+  const [creatingProject, setCreatingProject] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [notice, setNotice] = useState("");
   const [noticeType, setNoticeType] = useState<"success" | "error">("success");
@@ -198,6 +201,11 @@ export default function Home() {
       severity: item.count >= 3 ? "High" : item.count === 2 ? "Medium" : "Low",
     }));
   }, [runData]);
+  const notifications = [
+    ...(latestRun.failed > 0 ? [{ title: `${latestRun.failed} failed tests`, detail: `Latest run ${latestRun.id} needs investigation`, view: "Test runs", tone: "danger" }] : []),
+    ...(totalFlaky > 0 ? [{ title: `${totalFlaky} flaky test${totalFlaky === 1 ? "" : "s"}`, detail: "Instability detected in recent retry history", view: "Flaky tests", tone: "warning" }] : []),
+    ...(bugs.filter((bug) => bug.status !== "Resolved").length > 0 ? [{ title: `${bugs.filter((bug) => bug.status !== "Resolved").length} active bug${bugs.filter((bug) => bug.status !== "Resolved").length === 1 ? "" : "s"}`, detail: "Bug-management items are still unresolved", view: "Bugs", tone: "info" }] : []),
+  ];
   const workflowSnippet = `- name: Send results to TestOps
   if: always()
   run: |
@@ -255,25 +263,38 @@ export default function Home() {
     window.setTimeout(() => setNotice(""), 3000);
   }
 
-  async function createProject() {
-    const name = window.prompt("Name your new TestOps project");
-    if (!name?.trim()) return;
-    const response = await fetch(`${BASE}/api/projects`, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ name }),
-    });
-    const payload = await response.json() as { project?: Project; error?: string };
-    if (!response.ok || !payload.project) {
+  async function createProject(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const formData = new FormData(event.currentTarget);
+    const name = String(formData.get("name") ?? "").trim();
+    const environment = String(formData.get("environment") ?? "Production");
+    if (!name) return;
+    setCreatingProject(true);
+    try {
+      const response = await fetch(`${BASE}/api/projects`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ name, environment }),
+      });
+      const payload = await response.json() as { project?: Project; error?: string };
+      if (!response.ok || !payload.project) {
+        setNoticeType("error");
+        setNotice(payload.error ?? "The project could not be created.");
+        return;
+      }
+      setProjects((current) => [...current, payload.project!]);
+      setActiveProjectId(payload.project.id);
+      setWorkspaceMenuOpen(false);
+      setProjectModalOpen(false);
+      setNoticeType("success");
+      setNotice(`${payload.project.name} created`);
+      window.setTimeout(() => setNotice(""), 2500);
+    } catch {
       setNoticeType("error");
-      setNotice(payload.error ?? "The project could not be created.");
-      return;
+      setNotice("The project could not be created because the server is unavailable.");
+    } finally {
+      setCreatingProject(false);
     }
-    setProjects((current) => [...current, payload.project!]);
-    setActiveProjectId(payload.project.id);
-    setWorkspaceMenuOpen(false);
-    setNoticeType("success");
-    setNotice(`${payload.project.name} created`);
   }
 
   async function saveProjectSettings(event: FormEvent<HTMLFormElement>) {
@@ -298,8 +319,8 @@ export default function Home() {
     window.setTimeout(() => setNotice(""), 2500);
   }
 
-  async function createBugFromRun(run: TestRun) {
-    const failure = run.failures[0];
+  async function createBugFromRun(run: TestRun, failureIndex = 0) {
+    const failure = run.failures[failureIndex];
     if (!failure) return;
     if (!run.imported) {
       const runResponse = await fetch(`${BASE}/api/runs`, {
@@ -373,6 +394,24 @@ export default function Home() {
     window.setTimeout(() => { setCopied(false); setNotice(""); }, 2500);
   }
 
+  function downloadRunReport(run: TestRun) {
+    const payload = {
+      exportedAt: new Date().toISOString(),
+      project: activeProject,
+      run,
+    };
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = `testops-${activeProject.id}-${run.id.replace(/[^a-z0-9-]/gi, "")}.json`;
+    anchor.click();
+    URL.revokeObjectURL(url);
+    setNoticeType("success");
+    setNotice(`Run ${run.id} report downloaded`);
+    window.setTimeout(() => setNotice(""), 2500);
+  }
+
   return (
     <div className="app-shell">
       <aside className={`sidebar ${sidebarOpen ? "is-open" : ""}`}>
@@ -390,7 +429,7 @@ export default function Home() {
           </button>
           {workspaceMenuOpen && <div className="workspace-menu">
             {projects.map((project) => <button key={project.id} className={project.id === activeProjectId ? "selected" : ""} onClick={() => { setSyncState("loading"); setActiveProjectId(project.id); setWorkspaceMenuOpen(false); }}><span>{project.name}</span><small>{project.environment}</small></button>)}
-            <button className="new-project" onClick={createProject}>+ New project</button>
+            <button className="new-project" onClick={() => { setWorkspaceMenuOpen(false); setProjectModalOpen(true); }}>+ New project</button>
           </div>}
         </div>
 
@@ -423,7 +462,13 @@ export default function Home() {
           </label>
           <div className="topbar-actions">
             <span className={`sync-status ${syncState}`}><i />{syncState === "connected" ? "Database connected" : syncState === "loading" ? "Syncing" : "Local mode"}</span>
-            <button className="icon-button notification" aria-label="Notifications"><Bell size={19} /><i /></button>
+            <div className="notification-wrap">
+              <button className={`icon-button notification ${notificationsOpen ? "active" : ""}`} aria-label={`Notifications${notifications.length ? `, ${notifications.length} unread` : ""}`} aria-expanded={notificationsOpen} onClick={() => setNotificationsOpen((open) => !open)}><Bell size={19} />{notifications.length > 0 && <i />}</button>
+              {notificationsOpen && <div className="notification-popover">
+                <div><strong>Quality alerts</strong><span>{notifications.length ? `${notifications.length} items need attention` : "Everything looks healthy"}</span></div>
+                {notifications.length ? notifications.map((item) => <button key={item.view} onClick={() => { setActiveNav(item.view); setNotificationsOpen(false); }}><i className={item.tone} /><span><strong>{item.title}</strong><small>{item.detail}</small></span><ArrowRight size={14} /></button>) : <p><CircleCheckBig size={22} />No new quality alerts.</p>}
+              </div>}
+            </div>
             <div className="avatar">GX</div>
           </div>
         </header>
@@ -442,7 +487,7 @@ export default function Home() {
           </section>
 
           {activeNav === "Projects" && <section className="projects-view">
-            <div className="projects-toolbar"><div><strong>{projects.length} projects</strong><span>Each project has an independent run and bug history.</span></div><button onClick={() => void createProject()}>+ Create project</button></div>
+            <div className="projects-toolbar"><div><strong>{projects.length} projects</strong><span>Each project has an independent run and bug history.</span></div><button onClick={() => setProjectModalOpen(true)}>+ Create project</button></div>
             <div className="project-grid">
               {projects.map((project) => {
                 const selected = project.id === activeProjectId;
@@ -607,6 +652,16 @@ export default function Home() {
 
       {sidebarOpen && <button className="mobile-overlay" aria-label="Close navigation" onClick={() => setSidebarOpen(false)} />}
 
+      {projectModalOpen && <div className="modal-backdrop" onClick={() => !creatingProject && setProjectModalOpen(false)}>
+        <form className="project-modal" role="dialog" aria-modal="true" aria-labelledby="new-project-title" onSubmit={(event) => void createProject(event)} onClick={(event) => event.stopPropagation()}>
+          <div className="modal-head"><div><p>NEW WORKSPACE</p><h2 id="new-project-title">Create a project</h2></div><button type="button" className="icon-button" aria-label="Close project dialog" disabled={creatingProject} onClick={() => setProjectModalOpen(false)}><X size={19} /></button></div>
+          <p className="modal-copy">Projects keep test runs, quality trends, bugs, and CI ingestion separate.</p>
+          <label>Project name<input name="name" placeholder="e.g. Checkout Web" maxLength={80} autoFocus required /></label>
+          <label>Environment<select name="environment" defaultValue="Production"><option>Production</option><option>Staging</option><option>Development</option><option>QA</option></select></label>
+          <div className="modal-actions"><button type="button" disabled={creatingProject} onClick={() => setProjectModalOpen(false)}>Cancel</button><button type="submit" disabled={creatingProject}>{creatingProject ? "Creating…" : "Create project"}</button></div>
+        </form>
+      </div>}
+
       {selectedRun && (
         <div className="drawer-backdrop" onClick={() => setSelectedRun(null)}>
           <aside className="run-drawer" onClick={(event) => event.stopPropagation()} aria-label={`Details for run ${selectedRun.id}`}>
@@ -614,8 +669,10 @@ export default function Home() {
             <span className={`drawer-status ${selectedRun.status.toLowerCase()}`}>{selectedRun.status === "Passed" ? <CircleCheckBig size={18} /> : <CircleX size={18} />}{selectedRun.status}</span>
             <dl className="run-facts"><div><dt>Branch</dt><dd><GitBranch size={15} />{selectedRun.branch}</dd></div><div><dt>Commit</dt><dd>{selectedRun.commit}</dd></div><div><dt>Browser</dt><dd>{selectedRun.browser}</dd></div><div><dt>Duration</dt><dd>{selectedRun.duration}</dd></div></dl>
             <div className="drawer-results"><div><strong>{selectedRun.passed}</strong><span>Passed</span></div><div><strong>{selectedRun.failed}</strong><span>Failed</span></div><div><strong>{selectedRun.skipped}</strong><span>Skipped</span></div></div>
-            {selectedRun.failed > 0 ? <div className="failure-box"><div><TriangleAlert size={18} /><strong>{selectedRun.failures[0]?.name ?? `${selectedRun.failed} failed tests`}</strong></div><code>{selectedRun.failures[0]?.message ?? "Open the source report to inspect the failure details."}</code><button onClick={() => void createBugFromRun(selectedRun)}>Create bug from failure <Bug size={16} /></button></div> : <div className="success-box"><CircleCheckBig size={28} /><strong>Everything passed</strong><p>All tests completed successfully with no failures.</p></div>}
-            <button className="drawer-link">Open full run report <ExternalLink size={16} /></button>
+            {selectedRun.failed > 0 ? <div className="failure-stack">
+              {selectedRun.failures.length ? selectedRun.failures.map((failure, index) => <div className="failure-box" key={`${failure.name}-${index}`}><div><TriangleAlert size={18} /><span><strong>{failure.name}</strong><small>{failure.path}{failure.retried ? " · retried" : ""}</small></span></div><code>{failure.message}</code><button onClick={() => void createBugFromRun(selectedRun, index)}>Create bug from failure <Bug size={16} /></button></div>) : <div className="failure-box"><div><TriangleAlert size={18} /><strong>{selectedRun.failed} failed tests</strong></div><code>Open the original Playwright report to inspect the failure details.</code></div>}
+            </div> : <div className="success-box"><CircleCheckBig size={28} /><strong>Everything passed</strong><p>All tests completed successfully with no failures.</p></div>}
+            <button className="drawer-link" onClick={() => downloadRunReport(selectedRun)}>Download full run report <FileCode2 size={16} /></button>
             {selectedRun.imported && <button className="delete-run" onClick={() => void deleteRun(selectedRun)}><Trash2 size={15} /> Delete imported run</button>}
           </aside>
         </div>
