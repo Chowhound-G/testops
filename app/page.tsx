@@ -33,6 +33,10 @@ import { ChangeEvent, FormEvent, useEffect, useMemo, useState } from "react";
 import type { BugRecord } from "./lib/bug";
 import { formatDuration, parsePlaywrightReport, TestRun } from "./lib/playwright-report";
 
+// Matches basePath in next.config.ts. Next.js applies this prefix to <Link>
+// and static assets automatically, but raw fetch() and <a href> need it inline.
+const BASE = "/testops";
+
 type Project = { id: string; name: string; environment: string };
 
 const defaultProject: Project = { id: "wenxuan-web", name: "Wenxuan Web", environment: "Production" };
@@ -80,7 +84,7 @@ export default function Home() {
     let cancelled = false;
     async function loadWorkspace() {
       try {
-        const projectResponse = await fetch("/api/projects");
+        const projectResponse = await fetch(`${BASE}/api/projects`);
         if (!projectResponse.ok) throw new Error("Database unavailable");
         const projectPayload = await projectResponse.json() as { projects?: Project[] };
         if (!cancelled && projectPayload.projects?.length) setProjects(projectPayload.projects);
@@ -89,7 +93,7 @@ export default function Home() {
         if (saved) {
           const imported = JSON.parse(saved) as TestRun[];
           if (Array.isArray(imported) && imported.length) {
-            const migrationResults = await Promise.all(imported.map((run) => fetch("/api/runs", {
+            const migrationResults = await Promise.all(imported.map((run) => fetch(`${BASE}/api/runs`, {
               method: "POST",
               headers: { "content-type": "application/json" },
               body: JSON.stringify({ projectId: defaultProject.id, run }),
@@ -99,8 +103,8 @@ export default function Home() {
         }
 
         const [runResponse, bugResponse] = await Promise.all([
-          fetch(`/api/runs?projectId=${encodeURIComponent(activeProjectId)}`),
-          fetch(`/api/bugs?projectId=${encodeURIComponent(activeProjectId)}`),
+          fetch(`${BASE}/api/runs?projectId=${encodeURIComponent(activeProjectId)}`),
+          fetch(`${BASE}/api/bugs?projectId=${encodeURIComponent(activeProjectId)}`),
         ]);
         if (!runResponse.ok || !bugResponse.ok) throw new Error("Workspace records unavailable");
         const runPayload = await runResponse.json() as { runs?: TestRun[] };
@@ -210,7 +214,7 @@ export default function Home() {
     try {
       const report = JSON.parse(await file.text()) as unknown;
       const importedRun = parsePlaywrightReport(report, file.name);
-      const response = await fetch("/api/runs", {
+      const response = await fetch(`${BASE}/api/runs`, {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ projectId: activeProjectId, run: importedRun }),
@@ -238,7 +242,7 @@ export default function Home() {
 
   async function deleteRun(run: TestRun) {
     if (!run.imported) return;
-    const response = await fetch(`/api/runs/${encodeURIComponent(run.key)}`, { method: "DELETE" });
+    const response = await fetch(`${BASE}/api/runs/${encodeURIComponent(run.key)}`, { method: "DELETE" });
     if (!response.ok) {
       setNoticeType("error");
       setNotice("The run could not be deleted from the database.");
@@ -254,7 +258,7 @@ export default function Home() {
   async function createProject() {
     const name = window.prompt("Name your new TestOps project");
     if (!name?.trim()) return;
-    const response = await fetch("/api/projects", {
+    const response = await fetch(`${BASE}/api/projects`, {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ name }),
@@ -277,7 +281,7 @@ export default function Home() {
     const formData = new FormData(event.currentTarget);
     const name = String(formData.get("name") ?? "").trim();
     const environment = String(formData.get("environment") ?? "").trim();
-    const response = await fetch(`/api/projects/${encodeURIComponent(activeProjectId)}`, {
+    const response = await fetch(`${BASE}/api/projects/${encodeURIComponent(activeProjectId)}`, {
       method: "PATCH",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ name, environment }),
@@ -298,7 +302,7 @@ export default function Home() {
     const failure = run.failures[0];
     if (!failure) return;
     if (!run.imported) {
-      const runResponse = await fetch("/api/runs", {
+      const runResponse = await fetch(`${BASE}/api/runs`, {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ projectId: activeProjectId, run: { ...run, imported: true } }),
@@ -309,7 +313,7 @@ export default function Home() {
         return;
       }
     }
-    const response = await fetch("/api/bugs", {
+    const response = await fetch(`${BASE}/api/bugs`, {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
@@ -335,7 +339,7 @@ export default function Home() {
   }
 
   async function updateBug(id: string, changes: Partial<Pick<BugRecord, "status" | "priority">>) {
-    const response = await fetch(`/api/bugs/${encodeURIComponent(id)}`, {
+    const response = await fetch(`${BASE}/api/bugs/${encodeURIComponent(id)}`, {
       method: "PATCH",
       headers: { "content-type": "application/json" },
       body: JSON.stringify(changes),
@@ -349,7 +353,7 @@ export default function Home() {
   }
 
   async function deleteBug(id: string) {
-    const response = await fetch(`/api/bugs/${encodeURIComponent(id)}`, { method: "DELETE" });
+    const response = await fetch(`${BASE}/api/bugs/${encodeURIComponent(id)}`, { method: "DELETE" });
     if (!response.ok) {
       setNoticeType("error");
       setNotice("The bug could not be deleted.");
@@ -399,7 +403,7 @@ export default function Home() {
           ))}
           <p className="nav-label nav-label-second">Manage</p>
           <button className={`nav-item ${activeNav === "Settings" ? "active" : ""}`} onClick={() => { setActiveNav("Settings"); setSidebarOpen(false); }}><Settings size={18} /><span>Settings</span></button>
-          <a className="nav-item" href="/docs"><BookOpen size={18} /><span>Documentation</span></a>
+          <a className="nav-item" href={`${BASE}/docs`}><BookOpen size={18} /><span>Documentation</span></a>
         </nav>
 
         <div className="sidebar-bottom">
@@ -464,7 +468,7 @@ export default function Home() {
               <div><span className="settings-status"><i /> Connected</span><h2>Project configuration</h2></div>
               <dl><div><dt>Database</dt><dd>SQLite</dd></div><div><dt>Stored runs</dt><dd>{runData.filter((run) => run.imported).length}</dd></div><div><dt>Tracked bugs</dt><dd>{bugs.length}</dd></div><div><dt>Ingestion</dt><dd>Enabled</dd></div></dl>
               <code>/api/ingest/playwright?projectId={activeProject.id}</code>
-              <a href="/docs#github-actions">View integration documentation <ArrowRight size={14} /></a>
+              <a href={`${BASE}/docs#github-actions`}>View integration documentation <ArrowRight size={14} /></a>
             </aside>
           </section>}
 
@@ -480,7 +484,7 @@ export default function Home() {
                 <div><em>1</em><span><strong>JSON reporter</strong><small>Write results to playwright-report.json</small></span><CheckCircle2 size={17} /></div>
                 <div><em>2</em><span><strong>Repository secret</strong><small>Add TESTOPS_TOKEN to GitHub Actions</small></span><CheckCircle2 size={17} /></div>
                 <div><em>3</em><span><strong>Send every run</strong><small>Use the workflow step on the right</small></span><CheckCircle2 size={17} /></div>
-                <p>Local token: <code>testops-local-token</code><br />Hosted deployments require a private <code>TESTOPS_INGEST_TOKEN</code>.<br /><a className="inline-docs-link" href="/docs#github-actions">Open the full setup guide →</a></p>
+                <p>Local token: <code>testops-local-token</code><br />Hosted deployments require a private <code>TESTOPS_INGEST_TOKEN</code>.<br /><a className="inline-docs-link" href={`${BASE}/docs#github-actions`}>Open the full setup guide →</a></p>
               </div>
               <div className="workflow-code">
                 <div><span>.github/workflows/playwright.yml</span><button onClick={() => void copyWorkflow()}>{copied ? <Check size={14} /> : <Copy size={14} />}{copied ? "Copied" : "Copy step"}</button></div>
