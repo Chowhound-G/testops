@@ -1,0 +1,18 @@
+{
+  "config": {
+    "metadata": { "branch": "ci/testops", "commit": "automated ingestion check" },
+    "projects": [{ "name": "chromium" }]
+  },
+  "suites": [{
+    "title": "TestOps ingestion",
+    "file": "tests/ingestion.spec.ts",
+    "specs": [{
+      "title": "accepts a CI report",
+      "tests": [{
+        "projectName": "chromium",
+        "results": [{ "status": "passed", "duration": 640 }]
+      }]
+    }]
+  }],
+  "stats": { "startTime": "2026-07-11T09:00:00.000Z", "duration": 640 }
+}

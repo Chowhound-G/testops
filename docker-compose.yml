@@ -1,0 +1,16 @@
+services:
+  testops:
+    build: .
+    image: testops:latest
+    container_name: testops
+    ports:
+      - "3000:3000"
+    volumes:
+      # SQLite database persists across container rebuilds.
+      - ./data:/data
+    environment:
+      # CI ingestion bearer token. Leave unset to accept the local dev token.
+      TESTOPS_INGEST_TOKEN: ${TESTOPS_INGEST_TOKEN:-testops-local-token}
+      # Override the database file location (defaults to /data/testops.db).
+      DATABASE_PATH: ${DATABASE_PATH:-/data/testops.db}
+    restart: unless-stopped
